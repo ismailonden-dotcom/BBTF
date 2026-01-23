@@ -9,3 +9,5 @@ python-multipart
 aiofiles
 google-generativeai
 python-dotenv
+pydantic-settings
+email-validator
