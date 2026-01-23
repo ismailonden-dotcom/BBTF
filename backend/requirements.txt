@@ -11,3 +11,4 @@ google-generativeai
 python-dotenv
 pydantic-settings
 email-validator
+pgvector
