@@ -5,13 +5,14 @@ FastAPI Main Application
 """
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 import os
 
 from config import settings
-from database import init_db, close_db
+from database import init_db, close_db, get_db
+from sqlalchemy import text
 from routers import (
     auth_router, users_router, workloads_router,
     meetings_router, tasks_router, documents_router, calendar_router
@@ -76,7 +77,27 @@ async def root():
         "message": "BBTF Akademik Yönetim Sistemi API",
         "version": "1.0.0",
         "docs": "/docs"
+        "docs": "/docs"
     }
+
+
+@app.get("/api/test-db")
+async def test_db_connection(db=Depends(get_db)):
+    try:
+        result = await db.execute(text("SELECT 1"))
+        return {
+            "status": "success", 
+            "message": "Database connection working!", 
+            "value": result.scalar(),
+            "env_db_url_prefix": settings.DATABASE_URL[:15] if settings.DATABASE_URL else "None"
+        }
+    except Exception as e:
+        return {
+            "status": "error", 
+            "message": str(e), 
+            "type": type(e).__name__,
+            "env_db_url_len": len(settings.DATABASE_URL) if settings.DATABASE_URL else 0
+        }
 
 
 @app.get("/api/health")
