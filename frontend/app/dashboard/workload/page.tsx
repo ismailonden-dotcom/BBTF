@@ -31,7 +31,8 @@ export default function WorkloadPage() {
             setWorkloads(wRes.data)
             setWeightFactors(wfRes.data)
         } catch (error) {
-            toast.error('Veriler yüklenemedi')
+            console.error('Veri yükleme hatası:', error)
+            setWorkloads([])
         } finally {
             setLoading(false)
         }
@@ -111,7 +112,18 @@ export default function WorkloadPage() {
                 {loading ? (
                     <div className="p-8 text-center text-slate-400">Yükleniyor...</div>
                 ) : workloads.length === 0 ? (
-                    <div className="p-8 text-center text-slate-400">Henüz iş yükü kaydı yok</div>
+                    <div className="p-12 text-center flex flex-col items-center justify-center">
+                        <div className="w-16 h-16 rounded-full bg-slate-800/50 flex items-center justify-center mb-4 ring-1 ring-slate-700">
+                            <BarChart3 className="w-8 h-8 text-slate-500" />
+                        </div>
+                        <h3 className="text-lg font-semibold text-white mb-2">İş Yükü Girişi Yapılmadı</h3>
+                        <p className="text-slate-400 max-w-sm mx-auto mb-6">Bu dönem için henüz iş yükü kaydı girilmemiş.</p>
+                        {canEdit && (
+                            <button onClick={() => { setForm({ user_id: user?.id || 0, task_name: '', task_type: '', weight_factor_id: 0, weekly_hours: 0, notes: '' }); setEditingId(null); setShowModal(true) }} className="btn-primary">
+                                İş Yükü Girişi Yap
+                            </button>
+                        )}
+                    </div>
                 ) : (
                     <table className="data-table">
                         <thead>

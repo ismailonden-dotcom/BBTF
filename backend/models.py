@@ -22,7 +22,8 @@ class RoleHierarchy(enum.Enum):
     DEKAN_YRD = 2
     BOLUM_BASKANI = 3
     BOLUM_BSK_YRD = 4
-    PERSONEL = 5
+    BAS_ASISTAN = 5
+    PERSONEL = 6
 
 
 class TaskStatus(enum.Enum):
@@ -69,7 +70,7 @@ class Role(Base):
     created_at = Column(DateTime, default=func.now())
     
     # Relationships
-    users = relationship("User", back_populates="role")
+    # users = relationship("User", back_populates="role")
 
 
 class Department(Base):
@@ -83,10 +84,10 @@ class Department(Base):
     created_at = Column(DateTime, default=func.now())
     
     # Relationships
-    users = relationship("User", back_populates="department", foreign_keys="User.department_id")
-    meetings = relationship("Meeting", back_populates="department")
+    # users = relationship("User", back_populates="department", foreign_keys="User.department_id")
+    # meetings = relationship("Meeting", back_populates="department")
 
-
+    
 class User(Base):
     """Users - Academic and Administrative staff"""
     __tablename__ = "users"
@@ -94,27 +95,25 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
-    full_name = Column(String(200), nullable=False)
-    title = Column(String(100))  # Prof. Dr., Doç. Dr., Dr. Öğr. Üyesi, Arş. Gör.
+    full_name = Column(String(255), nullable=False)
+    title = Column(String(100))
     
     role_id = Column(Integer, ForeignKey("roles.id"))
+    secondary_role_ids = Column(JSON, default=list)  # List of additional role IDs [3, 4]
     department_id = Column(Integer, ForeignKey("departments.id"))
     
-    # Dynamic roles (Eğitim Koord., Erasmus Koord., etc.)
-    dynamic_roles = Column(JSON, default=list)  # ["education_coordinator", "erasmus_coordinator"]
+    administrative_duties = Column(JSON)  # List of duties e.g. ["Komisyon Başkanı"]
     
     is_active = Column(Boolean, default=True)
-    last_login = Column(DateTime)
     created_at = Column(DateTime, default=func.now())
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
     
     # Relationships
-    role = relationship("Role", back_populates="users")
-    department = relationship("Department", back_populates="users", foreign_keys=[department_id])
-    workloads = relationship("Workload", back_populates="user", foreign_keys="Workload.user_id")
-    assigned_tasks = relationship("Task", back_populates="assignee", foreign_keys="Task.assigned_to")
-    created_tasks = relationship("Task", back_populates="creator", foreign_keys="Task.assigned_by")
-    organized_meetings = relationship("Meeting", back_populates="organizer")
+    # role = relationship("Role", back_populates="users")
+    # department = relationship("Department", back_populates="users", foreign_keys=[department_id])
+    # workloads = relationship("Workload", back_populates="user", foreign_keys="Workload.user_id")
+    # assigned_tasks = relationship("Task", back_populates="assignee", foreign_keys="Task.assigned_to")
+    # created_tasks = relationship("Task", back_populates="creator", foreign_keys="Task.assigned_by")
+    # created_meetings = relationship("Meeting", back_populates="creator")
 
 
 class WeightFactor(Base):
@@ -129,7 +128,7 @@ class WeightFactor(Base):
     created_at = Column(DateTime, default=func.now())
     
     # Relationships
-    workloads = relationship("Workload", back_populates="weight_factor")
+    # workloads = relationship("Workload", back_populates="weight_factor")
 
 
 class Workload(Base):
@@ -143,22 +142,27 @@ class Workload(Base):
     task_type = Column(String(100))
     weight_factor_id = Column(Integer, ForeignKey("weight_factors.id"))
     
-    weekly_hours = Column(DECIMAL(5, 2), nullable=False)
-    calculated_effort = Column(DECIMAL(8, 2))  # weekly_hours * weight
+    # Granular calculation columns
+    frequency = Column(Integer, default=1)   # Haftalık Sıklık
+    duration = Column(DECIMAL(5, 2), default=0.0) # Görev Süresi (Saat)
+    difficulty = Column(Integer, default=1)  # Zorluk (1-5)
+    
+    weekly_hours = Column(DECIMAL(5, 2), nullable=False) # Total hours (Freq * Duration) or just entered
+    # calculated_effort removed - not in Supabase schema
     
     semester = Column(String(20))  # "2024-2025-Güz"
     academic_year = Column(String(20))  # "2024-2025"
     
-    assigned_by = Column(Integer, ForeignKey("users.id"))
+    created_by = Column(Integer, ForeignKey("users.id"))
     notes = Column(Text)
     
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
     
     # Relationships
-    user = relationship("User", back_populates="workloads", foreign_keys=[user_id])
-    weight_factor = relationship("WeightFactor", back_populates="workloads")
-    assigner = relationship("User", foreign_keys=[assigned_by])
+    # user = relationship("User", back_populates="workloads", foreign_keys=[user_id])
+    # weight_factor = relationship("WeightFactor", back_populates="workloads")
+    # assigner = relationship("User", foreign_keys=[created_by])
 
 
 class Meeting(Base):
@@ -166,49 +170,30 @@ class Meeting(Base):
     __tablename__ = "meetings"
     
     id = Column(Integer, primary_key=True, index=True)
-    title = Column(String(300), nullable=False)
+    title = Column(String(255), nullable=False)
     meeting_type = Column(String(100))  # Yönetim Kurulu, Fakülte Kurulu, Komisyon
     
-    meeting_date = Column(DateTime, nullable=False)
+    meeting_date = Column(DateTime(timezone=True), nullable=False)
     end_time = Column(DateTime)
-    location = Column(String(200))
-    
-    department_id = Column(Integer, ForeignKey("departments.id"))
-    organizer_id = Column(Integer, ForeignKey("users.id"))
-    attendees = Column(ARRAY(Integer))  # User IDs
-    
-    status = Column(String(50), default=MeetingStatus.SCHEDULED.value)
+    location = Column(String(255))
     agenda = Column(Text)
+    # minutes_text = Column(Text)
+    # minutes_file_path = Column(String(500))
     
-    created_at = Column(DateTime, default=func.now())
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
+    # status = Column(String(50), default=MeetingStatus.SCHEDULED.value)
+    # department_id = Column(Integer, ForeignKey("departments.id"))
+    # created_by = Column(Integer, ForeignKey("users.id"))
     
-    # Relationships
-    department = relationship("Department", back_populates="meetings")
-    organizer = relationship("User", back_populates="organized_meetings")
-    minutes = relationship("MeetingMinute", back_populates="meeting")
-    decisions = relationship("MeetingDecision", back_populates="meeting")
-    embeddings = relationship("MeetingEmbedding", back_populates="meeting")
-
-
-class MeetingMinute(Base):
-    """Meeting minutes/documents"""
-    __tablename__ = "meeting_minutes"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    meeting_id = Column(Integer, ForeignKey("meetings.id"), nullable=False)
-    
-    file_path = Column(String(500))
-    file_name = Column(String(255))
-    file_type = Column(String(50))  # pdf, docx
-    extracted_text = Column(Text)
-    
-    uploaded_by = Column(Integer, ForeignKey("users.id"))
-    uploaded_at = Column(DateTime, default=func.now())
+    # created_at = Column(DateTime, default=func.now())
+    # updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
     
     # Relationships
-    meeting = relationship("Meeting", back_populates="minutes")
-    embeddings = relationship("MeetingEmbedding", back_populates="minute")
+    # department = relationship("Department", back_populates="meetings")
+    # creator = relationship("User", back_populates="created_meetings")
+    # decisions = relationship("MeetingDecision", back_populates="meeting")
+    # embeddings = relationship("MeetingEmbedding", back_populates="meeting")
+
+
 
 
 class MeetingDecision(Base):
@@ -220,18 +205,17 @@ class MeetingDecision(Base):
     
     decision_number = Column(Integer)
     decision_text = Column(Text, nullable=False)
-    responsible_persons = Column(ARRAY(Integer))  # User IDs
-    deadline = Column(Date)
+    assigned_to = Column(Integer, ForeignKey("users.id"))
+    due_date = Column(Date)
     
     status = Column(String(50), default="pending")
     
     created_at = Column(DateTime, default=func.now())
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
     
     # Relationships
-    meeting = relationship("Meeting", back_populates="decisions")
-    tasks = relationship("Task", back_populates="source_decision")
-    official_documents = relationship("OfficialDocument", back_populates="source_decision")
+    # meeting = relationship("Meeting", back_populates="decisions")
+    # tasks = relationship("Task", back_populates="source_decision")
+    # official_documents = relationship("OfficialDocument", back_populates="source_decision")
 
 
 class MeetingEmbedding(Base):
@@ -239,19 +223,16 @@ class MeetingEmbedding(Base):
     __tablename__ = "meeting_embeddings"
     
     id = Column(Integer, primary_key=True, index=True)
-    meeting_id = Column(Integer, ForeignKey("meetings.id"))
-    meeting_minute_id = Column(Integer, ForeignKey("meeting_minutes.id"))
+    meeting_id = Column(Integer, ForeignKey("meetings.id"), nullable=False)
     
     content_chunk = Column(Text, nullable=False)
+    chunk_index = Column(Integer, default=0)
     embedding = Column(Vector(768))  # Gemini embedding dimension
-    
-    metadata = Column(JSON)  # {"chunk_index": 0, "total_chunks": 5, ...}
     
     created_at = Column(DateTime, default=func.now())
     
     # Relationships
-    meeting = relationship("Meeting", back_populates="embeddings")
-    minute = relationship("MeetingMinute", back_populates="embeddings")
+    # meeting = relationship("Meeting", back_populates="embeddings")
 
 
 class Task(Base):
@@ -268,7 +249,7 @@ class Task(Base):
     
     assigned_to = Column(Integer, ForeignKey("users.id"))
     assigned_by = Column(Integer, ForeignKey("users.id"))
-    delegated_from = Column(Integer, ForeignKey("users.id"))  # Original assignee who delegated
+    # delegated_from removed - not in Supabase schema
     
     # Source tracking
     source_type = Column(String(50))  # 'meeting', 'manual', 'ai_extracted'
@@ -285,11 +266,11 @@ class Task(Base):
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
     
     # Relationships
-    parent_task = relationship("Task", remote_side=[id], backref="subtasks")
-    assignee = relationship("User", back_populates="assigned_tasks", foreign_keys=[assigned_to])
-    creator = relationship("User", back_populates="created_tasks", foreign_keys=[assigned_by])
-    delegator = relationship("User", foreign_keys=[delegated_from])
-    source_decision = relationship("MeetingDecision", back_populates="tasks")
+    # parent_task = relationship("Task", remote_side=[id], backref="subtasks")
+    # assignee = relationship("User", back_populates="assigned_tasks", foreign_keys=[assigned_to])
+    # creator = relationship("User", back_populates="created_tasks", foreign_keys=[assigned_by])
+    # delegator removed
+    # source_decision = relationship("MeetingDecision", back_populates="tasks")
 
 
 class OfficialDocument(Base):
@@ -317,9 +298,9 @@ class OfficialDocument(Base):
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
     
     # Relationships
-    source_decision = relationship("MeetingDecision", back_populates="official_documents")
-    creator = relationship("User", foreign_keys=[created_by])
-    approver = relationship("User", foreign_keys=[approved_by])
+    # source_decision = relationship("MeetingDecision", back_populates="official_documents")
+    # creator = relationship("User", foreign_keys=[created_by])
+    # approver = relationship("User", foreign_keys=[approved_by])
 
 
 class CalendarEvent(Base):
@@ -375,3 +356,40 @@ class AuditLog(Base):
     user_agent = Column(String(500))
     
     created_at = Column(DateTime, default=func.now())
+
+
+class MeetingParticipant(Base):
+    """Participants invited to a meeting"""
+    __tablename__ = "meeting_participants"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    meeting_id = Column(Integer, ForeignKey("meetings.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    
+    status = Column(String(50), default="pending")  # pending, accepted, rejected
+    response_note = Column(Text)
+    
+    created_at = Column(DateTime, default=func.now())
+    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
+
+
+class Announcement(Base):
+    """Announcements from Deans and Department Heads"""
+    __tablename__ = "announcements"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String(255), nullable=False)
+    content = Column(Text, nullable=False)
+    
+    # Scope: 'faculty' (everyone) or 'department' (specific dept)
+    scope = Column(String(50), default="faculty")
+    department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
+    
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    
+    is_active = Column(Boolean, default=True)
+    priority = Column(String(20), default="normal")  # normal, important, urgent
+    
+    expires_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=func.now())
+    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())

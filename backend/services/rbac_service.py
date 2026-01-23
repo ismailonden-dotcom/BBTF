@@ -67,6 +67,16 @@ DEFAULT_ROLE_PERMISSIONS = {
         "reports": ["read"],
         "ai_features": ["semantic_search", "task_extraction"]
     },
+    "Baş Asistan": {
+        "workload": ["read", "write"],
+        "meetings": ["read", "write"],
+        "tasks": ["read", "write", "delegate"],
+        "documents": ["read", "write"],
+        "users": ["read"],
+        "departments": ["read"],
+        "reports": ["read"],
+        "ai_features": ["semantic_search"]
+    },
     "Personel": {
         "workload": ["read"],  # Only own workload
         "meetings": ["read"],
@@ -91,7 +101,8 @@ class RBACService:
             "Dekan Yardımcısı": 2,
             "Bölüm Başkanı": 3,
             "Bölüm Başkan Yardımcısı": 4,
-            "Personel": 5
+            "Baş Asistan": 5,
+            "Personel": 6
         }
         return hierarchy.get(role_name, 99)
     
@@ -113,21 +124,24 @@ class RBACService:
     @staticmethod
     def can_manage_user(user: User, target_user: User) -> bool:
         """Check if user can manage another user"""
-        if not user.role or not target_user.role:
-            return False
+        # Use role_id based hierarchy since relationships are pruned
+        # role_id typically maps: 1=Dekan, 2=Dekan Yrd, 3=Bölüm Başkanı, 4=Bölüm Bşk Yrd, 5=Baş Asistan, 6=Personel
+        user_role_id = user.role_id or 99
+        target_role_id = target_user.role_id or 99
         
-        user_level = RBACService.get_hierarchy_level(user.role.name)
-        target_level = RBACService.get_hierarchy_level(target_user.role.name)
+        # Dekan (1) ve Dekan Yrd (2) herkesi yönetebilir
+        if user_role_id <= 2:
+            return True
         
-        # Can only manage users at lower hierarchy level
-        if user_level >= target_level:
-            return False
+        # Bölüm Başkanı (3) sadece kendi bölümündeki düşük rolleri yönetebilir
+        if user_role_id == 3:
+            if user.department_id != target_user.department_id:
+                return False
+            # Sadece yardımcı (4) ve personel (6) atayabilir
+            return target_role_id in [4, 5, 6]
         
-        # Bölüm Başkanı can only manage users in their department
-        if user_level == 3:
-            return user.department_id == target_user.department_id
-        
-        return True
+        # Bölüm Başkan Yardımcısı (4) rol atayamaz
+        return False
     
     @staticmethod
     def has_permission(user: User, resource: str, action: str) -> bool:
@@ -175,7 +189,7 @@ class RBACService:
         return [item for item in items if getattr(item, department_field, None) == user.department_id]
     
     @staticmethod
-    def can_edit_workload(user: User, target_user_id: int, target_department_id: int) -> bool:
+    def can_edit_workload(user: User, target_user: User) -> bool:
         """Check if user can edit workload for a target user"""
         if not user.role:
             return False
@@ -186,13 +200,17 @@ class RBACService:
         if hierarchy_level <= 2:
             return False
         
-        # Bölüm Başkanı: Can edit for their department
-        if hierarchy_level == 3:
-            return user.department_id == target_department_id
-        
-        # Bölüm Başkan Yardımcısı: Can edit for their department
-        if hierarchy_level == 4:
-            return user.department_id == target_department_id
+        # Bölüm Başkanı & Yrd: Can edit for their department
+        if hierarchy_level in [3, 4]:
+            return user.department_id == target_user.department_id
+            
+        # Baş Asistan: Can edit for Research Assistants in their department
+        if hierarchy_level == 5:
+            if user.department_id != target_user.department_id:
+                return False
+            # Check title for "Araştırma Görevlisi" (case insensitive)
+            title = (target_user.title or "").lower()
+            return "araştırma görevlisi" in title or "arş. gör" in title
         
         return False
     

@@ -1,6 +1,6 @@
 """
 İstanbul Üniversitesi BBTF - Workload Service
-Workload management with effort calculation
+Workload management with detailed effort calculation
 """
 
 from typing import List, Optional, Dict
@@ -18,9 +18,13 @@ class WorkloadService:
     """Service for workload management and effort calculation"""
     
     @staticmethod
-    def calculate_effort(weekly_hours: float, weight: float) -> float:
-        """Calculate effort = weekly_hours * weight_factor"""
-        return round(float(weekly_hours) * float(weight), 2)
+    def calculate_effort(frequency: int, duration: float, difficulty: int) -> float:
+        """
+        Calculate total effort score.
+        Formula: Frequency * Duration * Difficulty
+        Duration is typically in hours.
+        """
+        return round(float(frequency) * float(duration) * float(difficulty), 2)
     
     async def create_workload(
         self,
@@ -29,29 +33,34 @@ class WorkloadService:
         assigned_by: int
     ) -> Workload:
         """Create a new workload entry"""
-        # Get weight factor
-        weight = 1.0
-        if workload_data.weight_factor_id:
-            result = await db.execute(
-                select(WeightFactor).where(WeightFactor.id == workload_data.weight_factor_id)
-            )
-            weight_factor = result.scalar_one_or_none()
-            if weight_factor:
-                weight = float(weight_factor.weight)
         
-        # Calculate effort
-        calculated_effort = self.calculate_effort(workload_data.weekly_hours, weight)
+        # Defaults if not provided in data (though schemas defaults handle this)
+        freq = workload_data.frequency if workload_data.frequency else 1
+        dur = workload_data.duration if workload_data.duration else 0.0
+        diff = workload_data.difficulty if workload_data.difficulty else 1
+        
+        # Calculate weekly hours automatically
+        weekly_hours = float(freq) * float(dur)
+        
+        # Calculate effort for return (not stored directly in DB, usually computed on read)
+        calculated_effort = self.calculate_effort(freq, dur, diff)
         
         workload = Workload(
             user_id=workload_data.user_id,
             task_name=workload_data.task_name,
             task_type=workload_data.task_type,
             weight_factor_id=workload_data.weight_factor_id,
-            weekly_hours=workload_data.weekly_hours,
-            calculated_effort=calculated_effort,
+            
+            # New Detailed Fields
+            frequency=freq,
+            duration=dur,
+            difficulty=diff,
+            
+            weekly_hours=weekly_hours,
+            
             semester=workload_data.semester,
             academic_year=workload_data.academic_year,
-            assigned_by=assigned_by,
+            created_by=assigned_by,
             notes=workload_data.notes
         )
         
@@ -59,6 +68,8 @@ class WorkloadService:
         await db.commit()
         await db.refresh(workload)
         
+        # Attach calculated effort for response
+        workload.calculated_effort = calculated_effort
         return workload
     
     async def update_workload(
@@ -78,29 +89,25 @@ class WorkloadService:
         
         update_dict = update_data.model_dump(exclude_unset=True)
         
+        # Update fields
         for field, value in update_dict.items():
             setattr(workload, field, value)
+            
+        # Recalculate derived fields if necessary
+        # We need current values from object if not in update_dict
+        current_freq = update_dict.get('frequency', workload.frequency) or 1
+        current_dur = update_dict.get('duration', workload.duration) or 0.0
+        current_diff = update_dict.get('difficulty', workload.difficulty) or 1
         
-        # Recalculate effort if hours or weight changed
-        if 'weekly_hours' in update_dict or 'weight_factor_id' in update_dict:
-            weight = 1.0
-            weight_factor_id = update_dict.get('weight_factor_id', workload.weight_factor_id)
-            
-            if weight_factor_id:
-                wf_result = await db.execute(
-                    select(WeightFactor).where(WeightFactor.id == weight_factor_id)
-                )
-                weight_factor = wf_result.scalar_one_or_none()
-                if weight_factor:
-                    weight = float(weight_factor.weight)
-            
-            workload.calculated_effort = self.calculate_effort(
-                float(workload.weekly_hours),
-                weight
-            )
+        # Auto-update weekly_hours if it wasn't manually overridden (or always override it?)
+        # For this logic, let's always keep weekly_hours in sync with freq * duration
+        workload.weekly_hours = float(current_freq) * float(current_dur)
         
         await db.commit()
         await db.refresh(workload)
+        
+        # Set transient prop
+        workload.calculated_effort = self.calculate_effort(current_freq, current_dur, current_diff)
         
         return workload
     
@@ -126,7 +133,15 @@ class WorkloadService:
             .options(selectinload(Workload.user), selectinload(Workload.weight_factor))
             .where(Workload.id == workload_id)
         )
-        return result.scalar_one_or_none()
+        workload = result.scalar_one_or_none()
+        if workload:
+             # Default to 1/0 if None to avoid errors
+            f = workload.frequency or 1
+            d = workload.duration or 0.0
+            diff = workload.difficulty or 1
+            workload.calculated_effort = self.calculate_effort(f, d, diff)
+            
+        return workload
     
     async def get_user_workloads(
         self,
@@ -136,7 +151,11 @@ class WorkloadService:
         academic_year: Optional[str] = None
     ) -> List[Workload]:
         """Get all workloads for a user"""
-        query = select(Workload).where(Workload.user_id == user_id)
+        query = (
+            select(Workload)
+            .options(selectinload(Workload.weight_factor))
+            .where(Workload.user_id == user_id)
+        )
         
         if semester:
             query = query.where(Workload.semester == semester)
@@ -146,7 +165,16 @@ class WorkloadService:
         query = query.order_by(Workload.created_at.desc())
         
         result = await db.execute(query)
-        return result.scalars().all()
+        workloads = result.scalars().all()
+        
+        # Calculate effort dynamically
+        for w in workloads:
+            f = w.frequency or 1
+            d = w.duration or 0.0
+            diff = w.difficulty or 1
+            w.calculated_effort = self.calculate_effort(f, d, diff)
+            
+        return workloads
     
     async def get_user_workload_summary(
         self,
@@ -161,7 +189,7 @@ class WorkloadService:
         
         workloads = await self.get_user_workloads(db, user_id, semester, academic_year)
         
-        total_hours = sum(float(w.weekly_hours) for w in workloads)
+        total_hours = sum(float(w.weekly_hours or 0) for w in workloads)
         total_effort = sum(float(w.calculated_effort or 0) for w in workloads)
         
         return WorkloadSummary(
@@ -170,7 +198,26 @@ class WorkloadService:
             total_hours=total_hours,
             total_effort=total_effort,
             task_count=len(workloads),
-            workloads=[w for w in workloads]
+            workloads=[
+                {
+                    "id": w.id,
+                    "user_id": w.user_id,
+                    "task_name": w.task_name,
+                    "task_type": w.task_type,
+                    "weight_factor_id": w.weight_factor_id,
+                    "frequency": w.frequency,
+                    "duration": w.duration,
+                    "difficulty": w.difficulty,
+                    "weekly_hours": float(w.weekly_hours or 0),
+                    "calculated_effort": float(w.calculated_effort) if w.calculated_effort else 0.0,
+                    "semester": w.semester,
+                    "academic_year": w.academic_year,
+                    "assigned_by": w.assigned_by,
+                    "notes": w.notes,
+                    "created_at": w.created_at,
+                    "updated_at": w.updated_at
+                } for w in workloads
+            ]
         )
     
     async def get_department_workloads(
@@ -183,6 +230,7 @@ class WorkloadService:
         """Get all workloads for a department"""
         query = (
             select(Workload)
+            .options(selectinload(Workload.weight_factor))
             .join(User, User.id == Workload.user_id)
             .where(User.department_id == department_id)
         )
@@ -193,7 +241,16 @@ class WorkloadService:
             query = query.where(Workload.academic_year == academic_year)
         
         result = await db.execute(query)
-        return result.scalars().all()
+        workloads = result.scalars().all()
+        
+        # Calculate effort dynamically
+        for w in workloads:
+            f = w.frequency or 1
+            d = w.duration or 0.0
+            diff = w.difficulty or 1
+            w.calculated_effort = self.calculate_effort(f, d, diff)
+            
+        return workloads
     
     async def get_department_workload_report(
         self,

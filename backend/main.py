@@ -16,6 +16,9 @@ from routers import (
     auth_router, users_router, workloads_router,
     meetings_router, tasks_router, documents_router, calendar_router
 )
+from routers.announcements import router as announcements_router
+from routers.assistant_tasks import router as assistant_tasks_router
+from routers.academic_terms import router as academic_terms_router
 
 
 @asynccontextmanager
@@ -38,7 +41,12 @@ app = FastAPI(
 # CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000"
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -56,6 +64,9 @@ app.include_router(meetings_router, prefix="/api")
 app.include_router(tasks_router, prefix="/api")
 app.include_router(documents_router, prefix="/api")
 app.include_router(calendar_router, prefix="/api")
+app.include_router(announcements_router, prefix="/api")
+app.include_router(assistant_tasks_router, prefix="/api")
+app.include_router(academic_terms_router, prefix="/api")
 
 
 @app.get("/")

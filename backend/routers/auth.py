@@ -36,10 +36,7 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    # Update last login
-    user.last_login = datetime.utcnow()
-    await db.commit()
-    
+
     access_token = create_user_token(user)
     
     return Token(access_token=access_token)
@@ -51,20 +48,28 @@ async def login_json(
     db: AsyncSession = Depends(get_db)
 ):
     """Login with JSON body"""
-    user = await authenticate_user(db, login_data.email, login_data.password)
-    
-    if not user:
+    try:
+        user = await authenticate_user(db, login_data.email, login_data.password)
+        
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Geçersiz email veya şifre"
+            )
+
+        access_token = create_user_token(user)
+        
+        return Token(access_token=access_token)
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Login error: {e}")
+        print(traceback.format_exc())
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Geçersiz email veya şifre"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Giriş hatası: {str(e)}"
         )
-    
-    user.last_login = datetime.utcnow()
-    await db.commit()
-    
-    access_token = create_user_token(user)
-    
-    return Token(access_token=access_token)
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

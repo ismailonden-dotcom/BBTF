@@ -41,7 +41,9 @@ export const usersAPI = {
     getMe: () => api.get('/users/me'),
     list: (params?: any) => api.get('/users', { params }),
     get: (id: number) => api.get(`/users/${id}`),
+    create: (data: any) => api.post('/users', data),
     update: (id: number, data: any) => api.put(`/users/${id}`, data),
+    delete: (id: number) => api.delete(`/users/${id}`),
     listRoles: () => api.get('/users/roles/list'),
     listDepartments: () => api.get('/users/departments/list'),
 }
@@ -75,6 +77,7 @@ export const meetingsAPI = {
     getDecisions: (meetingId: number) => api.get(`/meetings/${meetingId}/decisions`),
     createDecision: (meetingId: number, data: any) => api.post(`/meetings/${meetingId}/decisions`, data),
     semanticSearch: (data: any) => api.post('/meetings/search', data),
+    createMinutes: (meetingId: number, items: any[]) => api.post(`/meetings/${meetingId}/minutes`, { items }),
 }
 
 // Tasks
@@ -107,4 +110,26 @@ export const calendarAPI = {
     create: (data: any) => api.post('/calendar', data),
     delete: (id: number) => api.delete(`/calendar/${id}`),
     exportIcal: (params: any) => api.get('/calendar/export', { params, responseType: 'blob' }),
+}
+
+// Announcements
+export const announcementsAPI = {
+    list: () => api.get('/announcements'),
+    create: (data: any) => api.post('/announcements', data),
+    delete: (id: number) => api.delete(`/announcements/${id}`),
+}
+
+// Assistant Tasks
+export const assistantTasksAPI = {
+    list: (departmentId?: number, termId?: number) => api.get('/assistant-tasks', { params: { department_id: departmentId, term_id: termId } }),
+    bulkSave: (tasks: any[], departmentId: number, termId?: number) => api.post('/assistant-tasks/bulk-save', { tasks, department_id: departmentId, term_id: termId }),
+    delete: (id: number) => api.delete(`/assistant-tasks/${id}`),
+}
+
+// Academic Terms
+export const academicTermsAPI = {
+    list: () => api.get('/terms'),
+    getActive: () => api.get('/terms/active'),
+    activate: (id: number) => api.post(`/terms/activate/${id}`),
+    createNext: (data: any) => api.post('/terms/next-term', data),
 }

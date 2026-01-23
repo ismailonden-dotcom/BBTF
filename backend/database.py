@@ -13,11 +13,17 @@ DATABASE_URL = settings.DATABASE_URL.replace(
     "postgresql://", "postgresql+asyncpg://"
 )
 
+# For Supabase PgBouncer compatibility, we need to disable prepared statements
 engine = create_async_engine(
     DATABASE_URL,
     echo=settings.DEBUG,
-    pool_size=10,
-    max_overflow=20
+    pool_size=5,
+    max_overflow=10,
+    pool_pre_ping=True,
+    connect_args={
+        "prepared_statement_cache_size": 0,
+        "statement_cache_size": 0,
+    }
 )
 
 AsyncSessionLocal = async_sessionmaker(
@@ -45,11 +51,20 @@ async def get_db():
 
 async def init_db():
     """Initialize database and enable pgvector extension"""
-    async with engine.begin() as conn:
-        # Enable pgvector extension
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        # Create all tables
-        await conn.run_sync(Base.metadata.create_all)
+    try:
+        async with engine.begin() as conn:
+            # Enable pgvector extension
+            try:
+                await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            except Exception:
+                pass  # Extension might already exist
+            
+            # Skip create_all - tables already exist via Supabase migration
+            # await conn.run_sync(Base.metadata.create_all)
+            print("Database connection established successfully")
+    except Exception as e:
+        print(f"Database initialization note: {e}")
+        # Continue anyway - tables might already exist via migration
 
 
 async def close_db():

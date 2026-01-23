@@ -40,7 +40,9 @@ export default function TasksPage() {
             setDelegatedTasks(delegatedRes.data)
             setUsers(usersRes.data.users || [])
         } catch (error) {
-            toast.error('Veriler yüklenemedi')
+            console.error('Veri yükleme hatası:', error)
+            setTasks([])
+            setDelegatedTasks([])
         } finally {
             setLoading(false)
         }
@@ -111,7 +113,16 @@ export default function TasksPage() {
                 {loading ? (
                     <div className="glass-card p-8 text-center text-slate-400">Yükleniyor...</div>
                 ) : currentTasks.length === 0 ? (
-                    <div className="glass-card p-8 text-center text-slate-400">Henüz görev yok</div>
+                    <div className="glass-card p-12 text-center flex flex-col items-center justify-center border-dashed border-2 border-slate-700/50">
+                        <div className="w-16 h-16 rounded-full bg-slate-800/50 flex items-center justify-center mb-4 ring-1 ring-slate-700">
+                            <CheckCircle className="w-8 h-8 text-slate-500" />
+                        </div>
+                        <h3 className="text-lg font-semibold text-white mb-2">Henüz Görev Yok</h3>
+                        <p className="text-slate-400 max-w-sm mx-auto mb-6">Burada listelenecek bir görev bulunmuyor. Yeni bir görev oluşturabilirsiniz.</p>
+                        <button onClick={() => { setForm({ title: '', description: '', assigned_to: 0, priority: 'medium', due_date: '' }); setShowModal(true) }} className="btn-primary">
+                            Yeni Görev Ekle
+                        </button>
+                    </div>
                 ) : (
                     currentTasks.map(task => (
                         <div key={task.id} className="glass-card p-4">

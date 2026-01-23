@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useAuthStore } from '@/lib/store'
+import { useAuthStore, getRoleLevel } from '@/lib/store'
 import { GraduationCap, Mail, Lock, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 
@@ -15,7 +15,21 @@ export default function LoginPage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         const success = await login(email, password)
-        if (success) router.push('/dashboard')
+        if (success) {
+            // Get user from store state directly as hook state might not update immediately in event handler scope
+            const user = useAuthStore.getState().user
+            const level = user?.role_name ? getRoleLevel(user.role_name) : 99
+
+            if (level <= 2) {
+                router.push('/dashboard/faculty')
+            } else if (level <= 4) {
+                router.push('/dashboard/department')
+            } else if (level === 5) {
+                router.push('/dashboard/assistants')
+            } else {
+                router.push('/dashboard')
+            }
+        }
     }
 
     return (

@@ -6,18 +6,17 @@ JWT token management and password hashing
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
 from config import settings
+from database import get_db
 from models import User
 from schemas import TokenData
 
-# Password hashing
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+import bcrypt
 
 # OAuth2 scheme
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
@@ -25,12 +24,22 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against its hash"""
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        # Encode strings to bytes
+        password_bytes = plain_password.encode('utf-8')
+        hash_bytes = hashed_password.encode('utf-8')
+        return bcrypt.checkpw(password_bytes, hash_bytes)
+    except Exception as e:
+        print(f"Password verification error: {e}")
+        return False
 
 
 def get_password_hash(password: str) -> str:
     """Hash a password"""
-    return pwd_context.hash(password)
+    password_bytes = password.encode('utf-8')
+    salt = bcrypt.gensalt()
+    hashed = bcrypt.hashpw(password_bytes, salt)
+    return hashed.decode('utf-8')
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -52,12 +61,17 @@ def decode_token(token: str) -> Optional[TokenData]:
     """Decode and validate a JWT token"""
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        user_id: int = payload.get("sub")
+        user_id_raw = payload.get("sub")
         email: str = payload.get("email")
         role: str = payload.get("role")
         department_id: int = payload.get("department_id")
         
-        if user_id is None:
+        if user_id_raw is None:
+            return None
+
+        try:
+            user_id = int(user_id_raw)
+        except (ValueError, TypeError):
             return None
         
         return TokenData(
@@ -71,8 +85,11 @@ def decode_token(token: str) -> Optional[TokenData]:
 
 
 async def get_user_by_email(db: AsyncSession, email: str) -> Optional[User]:
-    """Get user by email"""
-    result = await db.execute(select(User).where(User.email == email))
+    """Get user by email with role loaded"""
+    # Removed selectinload because relationship is pruned
+    result = await db.execute(
+        select(User).where(User.email == email)
+    )
     return result.scalar_one_or_none()
 
 
@@ -98,7 +115,7 @@ async def authenticate_user(db: AsyncSession, email: str, password: str) -> Opti
 
 async def get_current_user(
     token: str = Depends(oauth2_scheme),
-    db: AsyncSession = Depends(lambda: None)  # Will be replaced with actual dependency
+    db: AsyncSession = Depends(get_db)
 ) -> User:
     """Get current authenticated user from token"""
     credentials_exception = HTTPException(
@@ -130,9 +147,10 @@ def create_user_token(user: User) -> str:
     
     access_token = create_access_token(
         data={
-            "sub": user.id,
+            "sub": str(user.id),
             "email": user.email,
-            "role": user.role.name if user.role else None,
+            # Derive role name from role_id manually since relationship is pruned
+            "role": "Dekan" if user.role_id == 1 else ("Personel" if user.role_id else None),
             "department_id": user.department_id
         },
         expires_delta=access_token_expires

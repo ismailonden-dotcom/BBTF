@@ -1,0 +1,63 @@
+[
+  {
+    "id": 1,
+    "name": "Dekan",
+    "permissions": [
+      "view_all",
+      "view_reports"
+    ],
+    "created_at": "2026-01-14T22:17:41.611386+00:00"
+  },
+  {
+    "id": 2,
+    "name": "Dekan Yard\u0131mc\u0131s\u0131",
+    "permissions": [
+      "view_all",
+      "view_reports"
+    ],
+    "created_at": "2026-01-14T22:17:41.611386+00:00"
+  },
+  {
+    "id": 3,
+    "name": "B\u00f6l\u00fcm Ba\u015fkan\u0131",
+    "permissions": [
+      "view_department",
+      "manage_department"
+    ],
+    "created_at": "2026-01-14T22:17:41.611386+00:00"
+  },
+  {
+    "id": 4,
+    "name": "B\u00f6l\u00fcm Ba\u015fkan Yard\u0131mc\u0131s\u0131",
+    "permissions": [
+      "view_department",
+      "manage_workload"
+    ],
+    "created_at": "2026-01-14T22:17:41.611386+00:00"
+  },
+  {
+    "id": 5,
+    "name": "Personel",
+    "permissions": [
+      "view_own",
+      "manage_own"
+    ],
+    "created_at": "2026-01-14T22:17:41.611386+00:00"
+  },
+  {
+    "id": 11,
+    "name": "\u00d6\u011fretim \u00dcyesi",
+    "permissions": {
+      "read": true
+    },
+    "created_at": "2026-01-21T16:37:50.941685+00:00"
+  },
+  {
+    "id": 12,
+    "name": "Ara\u015ft\u0131rma G\u00f6revlisi",
+    "permissions": {
+      "read": true
+    },
+    "created_at": "2026-01-21T16:37:50.941685+00:00"
+  }
+]

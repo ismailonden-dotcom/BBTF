@@ -9,7 +9,7 @@ from typing import List, Optional, Tuple
 from datetime import datetime
 import google.generativeai as genai
 from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
 import json
@@ -67,9 +67,7 @@ class AIService:
         self,
         db: AsyncSession,
         meeting_id: int,
-        meeting_minute_id: int,
-        text: str,
-        metadata: Optional[dict] = None
+        text: str
     ) -> int:
         """Split document into chunks and store embeddings in pgvector"""
         chunks = self.text_splitter.split_text(text)
@@ -79,18 +77,11 @@ class AIService:
             try:
                 embedding = await self.generate_embeddings(chunk)
                 
-                chunk_metadata = {
-                    "chunk_index": i,
-                    "total_chunks": len(chunks),
-                    **(metadata or {})
-                }
-                
                 embedding_record = MeetingEmbedding(
                     meeting_id=meeting_id,
-                    meeting_minute_id=meeting_minute_id,
                     content_chunk=chunk,
-                    embedding=embedding,
-                    metadata=chunk_metadata
+                    chunk_index=i,
+                    embedding=embedding
                 )
                 
                 db.add(embedding_record)

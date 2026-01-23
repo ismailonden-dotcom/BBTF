@@ -82,11 +82,10 @@ class UserBase(BaseModel):
     role_id: Optional[int] = None
     department_id: Optional[int] = None
     dynamic_roles: Optional[List[str]] = []
-
+    secondary_role_ids: Optional[List[int]] = []  # List of additional role IDs
 
 class UserCreate(UserBase):
     password: str = Field(..., min_length=8)
-
 
 class UserUpdate(BaseModel):
     full_name: Optional[str] = None
@@ -94,16 +93,19 @@ class UserUpdate(BaseModel):
     role_id: Optional[int] = None
     department_id: Optional[int] = None
     dynamic_roles: Optional[List[str]] = None
+    secondary_role_ids: Optional[List[int]] = None
+    administrative_duties: Optional[List[str]] = None
     is_active: Optional[bool] = None
-
 
 class UserResponse(UserBase):
     id: int
     is_active: bool
     last_login: Optional[datetime] = None
-    created_at: datetime
+    created_at: Optional[datetime] = None
     role_name: Optional[str] = None
     department_name: Optional[str] = None
+    administrative_duties: Optional[List[str]] = None
+    secondary_role_ids: Optional[List[int]] = []
     
     class Config:
         from_attributes = True
@@ -121,7 +123,7 @@ class UserListResponse(BaseModel):
 class RoleBase(BaseModel):
     name: str
     hierarchy_level: int
-    permissions: Optional[dict] = None
+    permissions: Optional[Any] = None
     description: Optional[str] = None
 
 
@@ -131,7 +133,7 @@ class RoleCreate(RoleBase):
 
 class RoleResponse(RoleBase):
     id: int
-    created_at: datetime
+    created_at: Optional[datetime] = None
     
     class Config:
         from_attributes = True
@@ -153,7 +155,7 @@ class DepartmentResponse(DepartmentBase):
     head_id: Optional[int] = None
     head_name: Optional[str] = None
     user_count: Optional[int] = None
-    created_at: datetime
+    created_at: Optional[datetime] = None
     
     class Config:
         from_attributes = True
@@ -186,7 +188,10 @@ class WorkloadBase(BaseModel):
     task_name: str
     task_type: Optional[str] = None
     weight_factor_id: Optional[int] = None
-    weekly_hours: float = Field(..., ge=0, le=168)
+    frequency: Optional[int] = 1
+    duration: Optional[float] = 0.0
+    difficulty: Optional[int] = 1
+    weekly_hours: Optional[float] = None  # Calculated: frequency * duration
     semester: Optional[str] = None
     academic_year: Optional[str] = None
     notes: Optional[str] = None
@@ -194,12 +199,16 @@ class WorkloadBase(BaseModel):
 
 class WorkloadCreate(WorkloadBase):
     user_id: int
+    # task_name required in Base
 
 
 class WorkloadUpdate(BaseModel):
     task_name: Optional[str] = None
     task_type: Optional[str] = None
     weight_factor_id: Optional[int] = None
+    frequency: Optional[int] = None
+    duration: Optional[float] = None
+    difficulty: Optional[int] = None
     weekly_hours: Optional[float] = None
     semester: Optional[str] = None
     academic_year: Optional[str] = None
@@ -215,7 +224,7 @@ class WorkloadResponse(WorkloadBase):
     assigner_name: Optional[str] = None
     weight_factor_value: Optional[float] = None
     created_at: datetime
-    updated_at: datetime
+    updated_at: Optional[datetime] = None
     
     class Config:
         from_attributes = True
@@ -278,7 +287,7 @@ class MeetingResponse(MeetingBase):
     created_at: datetime
     
     class Config:
-        from_attributes = True
+        from_attributes = False
 
 
 # ============== MEETING DECISION SCHEMAS ==============
@@ -303,6 +312,16 @@ class MeetingDecisionResponse(MeetingDecisionBase):
     
     class Config:
         from_attributes = True
+
+
+class MeetingMinuteItem(BaseModel):
+    decision_text: str
+    assigned_user_id: Optional[int] = None
+    due_date: Optional[date] = None
+
+
+class MeetingMinutesCreate(BaseModel):
+    items: List[MeetingMinuteItem]
 
 
 # ============== TASK SCHEMAS ==============
@@ -558,3 +577,32 @@ class ErrorResponse(BaseModel):
     success: bool = False
     error: str
     detail: Optional[str] = None
+
+
+# ============== ANNOUNCEMENT SCHEMAS ==============
+
+class AnnouncementCreate(BaseModel):
+    title: str
+    content: str
+    scope: str = "faculty"  # 'faculty' or 'department'
+    department_id: Optional[int] = None
+    priority: str = "normal"  # normal, important, urgent
+    expires_at: Optional[datetime] = None
+
+
+class AnnouncementResponse(BaseModel):
+    id: int
+    title: str
+    content: str
+    scope: str
+    department_id: Optional[int] = None
+    department_name: Optional[str] = None
+    created_by: int
+    creator_name: Optional[str] = None
+    priority: str
+    is_active: bool
+    expires_at: Optional[datetime] = None
+    created_at: datetime
+    
+    class Config:
+        from_attributes = True

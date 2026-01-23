@@ -140,7 +140,7 @@ class TaskService:
             description=f"{parent_task.description or ''}\n\n[Delege Notu]: {notes}" if notes else parent_task.description,
             assigned_to=delegate_to,
             assigned_by=delegator_id,
-            delegated_from=parent_task.assigned_to,  # Original assignee
+            # delegated_from removed
             source_type=parent_task.source_type,
             source_decision_id=parent_task.source_decision_id,
             priority=parent_task.priority,
@@ -209,7 +209,8 @@ class TaskService:
         """Get tasks that were delegated by a user"""
         query = (
             select(Task)
-            .where(Task.delegated_from == delegator_id)
+            .where(Task.assigned_by == delegator_id)
+            .where(Task.parent_task_id != None)
             .options(
                 selectinload(Task.assignee),
                 selectinload(Task.parent_task)

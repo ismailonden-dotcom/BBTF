@@ -35,14 +35,14 @@ def task_to_response(task: Task, include_subtasks: bool = False) -> TaskResponse
     return TaskResponse(
         id=task.id, parent_task_id=task.parent_task_id, title=task.title,
         description=task.description, assigned_to=task.assigned_to,
-        assigned_by=task.assigned_by, delegated_from=task.delegated_from,
+        assigned_by=task.assigned_by, delegated_from=None,
         source_type=task.source_type, source_decision_id=task.source_decision_id,
         priority=task.priority, status=task.status, due_date=task.due_date,
         progress=task.progress or 0, completed_at=task.completed_at,
         created_at=task.created_at, updated_at=task.updated_at,
         assignee_name=task.assignee.full_name if task.assignee else None,
         creator_name=task.creator.full_name if task.creator else None,
-        delegator_name=task.delegator.full_name if task.delegator else None,
+        delegator_name=None,
         parent_task_title=task.parent_task.title if task.parent_task else None,
         subtasks=subtasks
     )
