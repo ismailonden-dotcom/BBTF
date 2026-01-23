@@ -93,15 +93,28 @@ async def get_user_by_email(db: AsyncSession, email: str) -> Optional[User]:
     return result.scalar_one_or_none()
 
 
+async def get_user_by_username(db: AsyncSession, username: str) -> Optional[User]:
+    """Get user by username"""
+    result = await db.execute(
+        select(User).where(User.username == username)
+    )
+    return result.scalar_one_or_none()
+
+
 async def get_user_by_id(db: AsyncSession, user_id: int) -> Optional[User]:
     """Get user by ID"""
     result = await db.execute(select(User).where(User.id == user_id))
     return result.scalar_one_or_none()
 
 
-async def authenticate_user(db: AsyncSession, email: str, password: str) -> Optional[User]:
-    """Authenticate a user"""
-    user = await get_user_by_email(db, email)
+async def authenticate_user(db: AsyncSession, email_or_username: str, password: str) -> Optional[User]:
+    """Authenticate a user by email OR username"""
+    # Try email first
+    user = await get_user_by_email(db, email_or_username)
+    
+    # If not found by email, try username
+    if not user:
+        user = await get_user_by_username(db, email_or_username)
     
     if not user:
         return None
