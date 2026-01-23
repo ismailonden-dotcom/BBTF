@@ -4,6 +4,10 @@ AI Tabanlı Akademik Yönetim, İş Yükü ve Karar Destek Sistemi
 FastAPI Main Application
 """
 
+import sys
+import os
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
